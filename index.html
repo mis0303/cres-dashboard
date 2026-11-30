@@ -256,6 +256,13 @@
   .cal-pill.kc{color:#1f7a4d;border-color:#9fd3b5} .cal-pill.ko{color:#1d5fa8;border-color:#b9d3ef} .cal-pill.kh{color:#6b7280;border-style:dashed}
   @media (max-width:800px){ .cal-day{min-height:64px;padding:3px} .cal-ev{font-size:0;height:8px;padding:0;margin-bottom:2px} .cal-legend{margin-left:0} #cal_q{min-width:0;flex:1} }
   .pill.leave{background:#fff7e6;color:#8a5a00;border:1px solid #f1d9a6}
+  .cal-sw.ka{background:#f1ebfd;border:1px solid #cdb8f5;border-left:3px solid #6d28d9}
+  .cal-sw.kb{background:#fdeee3;border:1px solid #f3c3a0;border-left:3px solid #c2410c}
+  .cal-ev.ka{background:#f1ebfd;border-color:#cdb8f5;border-left-color:#6d28d9;color:#4c1d95}
+  .cal-ev.kb{background:#fdeee3;border-color:#f3c3a0;border-left-color:#c2410c;color:#7c2d12}
+  .cal-li.ka{background:#f1ebfd;border-color:#cdb8f5;border-left-color:#6d28d9}
+  .cal-li.kb{background:#fdeee3;border-color:#f3c3a0;border-left-color:#c2410c}
+  .cal-pill.ka{color:#6d28d9;border-color:#cdb8f5} .cal-pill.kb{color:#c2410c;border-color:#f3c3a0}
   /* Notification list */
   .nf-head{display:flex;align-items:center;gap:8px}
   #nf_list{max-height:60vh;overflow:auto;margin-top:6px}
@@ -328,7 +335,8 @@ try{ ST.loginEmail = sessionStorage.getItem('cresEm') || ''; }catch(e){}
 try{ TOKEN = sessionStorage.getItem('cresTok') || ''; }catch(e){}
 try{ localStorage.removeItem('cresTok'); }catch(e){}
 function AUTH(){ return { viewAs: ST.viewAs, token: TOKEN }; }
-const STAGE_COLOR = { L2O:'var(--L2O)', O2D:'var(--O2D)', PE:'var(--PE)' };
+const STAGE_COLOR = { L2O:'var(--L2O)', O2D:'var(--O2D)', PE:'var(--PE)', ART:'#6d28d9', HTL:'#c2410c' };
+const ALL_STAGE_KEYS = ['L2O','O2D','PE','ART','HTL'];
 
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 let ROUTE = 'post';
@@ -484,7 +492,7 @@ function renderInner(){
   $('#errors').innerHTML = (d.errors||[]).length
     ? '<div class="errors"><b>Source read error:</b> '+d.errors.map(esc).join(' · ')+'</div>' : '';
   // Your Tasks is the first tab (opens by default), then Dashboard
-  const tabs = [['fms','Your Tasks'],['dash','Dashboard'],['tracker','Event Tracker'],['cal','Event Calendar']];   // One-off Tasks tab removed for now
+  const tabs = [['fms','Your Tasks'],['dash','Dashboard'],['tracker','Event Tracker'],['cal','Event Calendar'],['art','Artist Enquiries'],['htl','Hotel Booking']];   // One-off Tasks tab removed for now
   if(me().isPC) tabs.splice(1, 0, ['follow','Follow-ups']);
   tabs.push(['live','Live Updates']);                 // after One-off Tasks — everyone can view
   if(!tabs.some(t=>t[0]===ST.tab)) ST.tab = tabs[0][0];
@@ -498,7 +506,7 @@ function renderInner(){
   $('#tabs').innerHTML = h;
   renderCards();
   renderDateBar();
-  ({dash:renderDash, tracker:renderTracker, cal:renderCal, fms:renderFms, follow:renderFollow, live:renderLive})[ST.tab]();
+  ({dash:renderDash, tracker:renderTracker, cal:renderCal, art:()=>renderSvc('art'), htl:()=>renderSvc('htl'), fms:renderFms, follow:renderFollow, live:renderLive})[ST.tab]();
 }
 
 /* ---------------- All / Mine scope (for people who can see everything) ---------------- */
@@ -507,7 +515,7 @@ function mineOnly(){ return !me().seeAll || scopeMine(); }
 function isMineEvent(e){
   const n = nameN(me().name);
   if(nameN(e.lead)===n || (e.alloc && nameN(e.alloc.toName)===n)) return true;
-  return ['L2O','O2D','PE'].some(k=>(e.cells[k]||[]).some(x=>nameN(x[4])===n));
+  return ALL_STAGE_KEYS.some(k=>(e.cells[k]||[]).some(x=>nameN(x[4])===n));
 }
 // Dashboard tables: everyone sees all confirmed + ongoing events; "Mine" narrows them
 /* ---------------- Event date range filter (front-end only, backend untouched) ----------------
@@ -541,7 +549,7 @@ function clearDates(){ ST.dr.from=''; ST.dr.to=''; try{ localStorage.removeItem(
 function fmtIn(v){ const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3]+'/'+m[2]+'/'+m[1] : ''; }
 function renderDateBar(){
   const bar = $('#datebar');
-  const show = ['dash','tracker'].includes(ST.tab) || (ST.tab==='fms' && ST.yt!=='lu');
+  const show = ['dash','tracker','art','htl'].includes(ST.tab) || (ST.tab==='fms' && ST.yt!=='lu');
   bar.style.display = show ? 'flex' : 'none';
   if(!show) return;
   if(!$('#dr_from')){                 // built once, so the auto refresh never closes an open date picker
@@ -561,7 +569,7 @@ function renderDateBar(){
 
 function EVS(){ const b = dateEVS(); return scopeMine() ? b.filter(isMineEvent) : b; }
 // Event Tracker / FMS steps: people who don't see everything only get their own events
-function trackEVS(){ const b = dateEVS(); return mineOnly() ? b.filter(isMineEvent) : b; }
+function trackEVS(){ const b = dateEVS().filter(e=>!e.svc); return mineOnly() ? b.filter(isMineEvent) : b; }   // Artist / Hotel enquiries have their own tabs
 function setScope(s){ ST.scope = s; try{ localStorage.setItem('cresScope', s); }catch(e){} render(); }
 
 // "Your Tasks" admins — only these people see everyone's tasks and the employee dropdown.
@@ -572,10 +580,10 @@ function isTaskAdmin(){ return TASK_ADMINS.indexOf(nameN(me().name)) >= 0; }
 function allPendingSteps(noDate){
   const out = [];
   (noDate ? ST.data.events : dateEVS()).forEach(ev=>{          // noDate = Follow-ups: date filter not applied
-    ['L2O','O2D','PE'].forEach(k=>{
-      const cells = ev.cells[k]; if(!cells) return;
+    ALL_STAGE_KEYS.forEach(k=>{
+      const cells = ev.cells[k]; if(!cells || !ST.data.steps[k]) return;
       cells.forEach((x,i)=>{
-        if(x[0]!=='pending') return;
+        if(x[0]!=='pending' || !ST.data.steps[k][i]) return;
         if(markFor(ev.id, k, i)) return;          // marked in the dashboard → waits for Ashwini, not in anyone's task list
         out.push({ ev, stage:k, stepNo:i, kind:ST.data.steps[k][i].kind, step:ST.data.steps[k][i].name, planned:x[1], doer:x[4] });
       });
@@ -611,6 +619,7 @@ function isConf(e){ return e.phase==='Confirmed' || !!e.dashConfirmed; }
 // Ongoing = not confirmed AND no confirmed event with the same Event ID number
 // (stops one event showing in both lists when an FMS/form writes its ID differently, e.g. EVT-099 vs EVT-0099)
 function isOngoing(e){
+  if(e.svc) return false;                    // Artist / Hotel Booking enquiries are not part of Ongoing
   if(isConf(e)) return false;
   const d = ST.data;
   if(d._confNumsFor !== d.events){ d._confNums = new Set((d.events||[]).filter(isConf).map(x=>x.num)); d._confNumsFor = d.events; }
@@ -786,7 +795,8 @@ function eventModal(id){
     (e.form ? kv('Phone',F.phone)+kv('Email',F.email)+kv('Location',F.location)+kv('Event type',F.eventType)+kv('Service',F.service)+
               kv('Captured by',F.capturedBy)+kv('Enquiry date',F.enquiryDate)+kv('Form remark',F.remark) : '') + '</div>';
   if(e.form) h += '<b class="small">EVENT BRIEF</b><div class="brief">'+esc(F.brief||'—')+'</div>';
-  ['L2O','O2D','PE'].forEach(k=>{
+  ALL_STAGE_KEYS.forEach(k=>{
+    if(!ST.data.steps[k]) return;
     const cells = e.cells[k]; if(!cells) return;
     h += '<div class="stagehead" style="color:'+STAGE_COLOR[k]+'">'+esc(stageLabel(k))+'</div>' +
       '<div class="tablewrap"><table><thead><tr><th>Step</th><th>Planned</th><th>Actual</th><th>Status</th><th>Delay</th><th>Doer</th></tr></thead><tbody>';
@@ -939,6 +949,8 @@ function ongStatusSelect(e){
   return '<select class="estat'+(e.hold?' is-hold':'')+'" onchange="statusPick(this,\''+e.id+'\')">'+opts.map(o=>'<option '+(o===cur?'selected':'')+'>'+o+'</option>').join('')+'</select>';
 }
 const ESTAT_TEXT = {
+  'Done':      { title:'Mark enquiry as Done',      btn:'Mark Done',      ph:'e.g. Artist performed, everything closed',
+                 info:'It will be hidden from the dashboard for everyone. The FMS row stays as it is.' },
   'On Hold':   { title:'Put enquiry On Hold',      btn:'Put On Hold',   ph:'e.g. Client put the budget on hold, follow up in January',
                  info:'It stays in Ongoing Enquiries with an ON HOLD tag (moved to the bottom). Set it back to Active any time.' },
   'Cancelled': { title:'Mark enquiry as Cancelled', btn:'Mark Cancelled', ph:'e.g. Client cancelled the event',
@@ -1133,11 +1145,55 @@ function renderLive(){
     (ed ? '<button class="btn" onclick="luModal()">+ Add update</button>' : '');
   renderLiveTable();
 }
+/* ---------------- Artist / Hotel Booking enquiries (service-only events: Only Artist / Only Hotel Booking = Yes) ---------------- */
+const SVC_TAB = { art:'ART', htl:'HTL' };
+const SVC_NAME = { ART:'Artist Enquiries', HTL:'Hotel Booking Enquiries' };
+function svcEVS(k){ const b = dateEVS().filter(e=>e.svc===k); return scopeMine() ? b.filter(isMineEvent) : b; }
+function svcProgress(e){
+  const cells = e.cells[e.svc] || [], steps = ST.data.steps[e.svc] || [];
+  const done = cells.filter(x=>x && (x[0]==='done' || x[0]==='no')).length;
+  const nextI = cells.findIndex(x=>x && x[0]==='pending');
+  return { done, total: steps.length, next: nextI >= 0 ? { name:(steps[nextI]||{}).name || '', planned: cells[nextI][1], doer: cells[nextI][4] } : null };
+}
+function svcStatusSelect(e){
+  const cur = e.hold ? 'On Hold' : 'Active';
+  return '<select class="estat'+(e.hold?' is-hold':'')+'" onchange="statusPick(this,\''+e.id+'\')">'+['Active','On Hold','Done','Cancelled','Lost'].map(o=>'<option '+(o===cur?'selected':'')+'>'+o+'</option>').join('')+'</select>';
+}
+function renderSvc(tab){
+  const k = SVC_TAB[tab];
+  if(!$('#svc_q') || $('#svc_q').dataset.tab !== tab){
+    $('#filters').innerHTML = '<input id="svc_q" data-tab="'+tab+'" style="min-width:300px" placeholder="Search — ID, company, client, event name…" oninput="ST.f.sq=this.value;renderSvcBody(\''+tab+'\')">' +
+      '<button class="btn ghost sm" onclick="ST.f.sq=\'\';$(\'#svc_q\').value=\'\';renderSvcBody(\''+tab+'\')">Clear</button>';
+  }
+  if($('#svc_q').value !== (ST.f.sq||'')) $('#svc_q').value = ST.f.sq||'';
+  renderSvcBody(tab);
+}
+function renderSvcBody(tab){
+  const k = SVC_TAB[tab], q = String(ST.f.sq||'').trim().toLowerCase(), n = now();
+  const list = svcEVS(k).filter(e=>!q || [e.id,e.company,e.client,evName(e)].join(' ').toLowerCase().includes(q))
+    .sort((a,b)=>(!!a.hold)-(!!b.hold) || b.num-a.num);
+  const rows = list.map((e,i)=>{
+    const p = svcProgress(e);
+    const nx = p.next ? '<b>'+esc(p.next.name)+'</b><div class="small '+(p.next.planned && p.next.planned < n ? 'late' : 'muted')+'">'+
+      (p.next.planned ? (p.next.planned < n ? '+'+dur(n-p.next.planned)+' late' : 'by '+fmt(p.next.planned)) : '—')+'</div>' : '<span class="ok">All steps done</span>';
+    return '<tr class="click'+(e.hold?' hold':'')+'" onclick="eventModal(\''+e.id+'\')"><td class="srn">'+(i+1)+'</td>' +
+      '<td onclick="event.stopPropagation()">'+svcStatusSelect(e)+'</td>' +
+      '<td>'+esc(e.client)+'</td><td><b>'+esc(e.company)+'</b>'+tags(e)+'<div class="mono">'+e.id+'</div></td>' +
+      '<td>'+evNameCell(e)+'</td><td class="rmk">'+remarkCell(e)+'</td><td>'+esc(e.eventDate||'—')+'</td>' +
+      '<td><span class="pill">'+p.done+' / '+p.total+'</span></td><td>'+nx+'</td></tr>';
+  }).join('');
+  $('#view').innerHTML = '<div class="panel"><h4>'+SVC_NAME[k]+'<small>'+list.length+' enquir'+(list.length===1?'y':'ies')+' · '+esc(SRC_LABEL(k))+' FMS</small></h4>' +
+    '<div class="scroll" style="height:auto;max-height:70vh"><table><thead><tr><th class="srn">Sr.</th><th>Status</th><th>Client</th><th>Company</th><th>Event Name</th><th>Remark</th><th>Event Date</th><th>Steps done</th><th>Next step</th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="9"><div class="empty">No '+(k==='ART'?'artist':'hotel booking')+' enquiries'+(q?' match "'+esc(ST.f.sq)+'"':'')+'.</div></td></tr>') +
+    '</tbody></table></div></div>';
+}
+function SRC_LABEL(k){ return stageLabel(k); }
+
 /* ---------------- Event Calendar: events on their Event Date (Confirmed = green, Ongoing = light blue, On Hold = grey) ----------------
    Same events as the Dashboard (Confirmed + Ongoing). Nothing about FMS steps or doers is shown here. */
 ST.cal = ST.cal || { y:null, m:null, view:'month', f:'all', q:'' };
-const CAL_PH = { c:'Confirmed', o:'Ongoing enquiry', h:'On hold' };
-function calPh(e){ return isConf(e) ? 'c' : (e.hold ? 'h' : 'o'); }
+const CAL_PH = { c:'Confirmed', o:'Ongoing enquiry', h:'On hold', a:'Artist enquiry', b:'Hotel booking' };
+function calPh(e){ return e.svc==='ART' ? 'a' : e.svc==='HTL' ? 'b' : isConf(e) ? 'c' : (e.hold ? 'h' : 'o'); }
 function calIso(e){
   const m = String(e.eventDate||'').trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);      // DD/MM/YYYY
   if(!m) return '';
@@ -1148,15 +1204,17 @@ function calIso(e){
 function calEvents(){
   const c = ST.cal, q = c.q.trim().toLowerCase();
   const base = scopeMine() ? ST.data.events.filter(isMineEvent) : ST.data.events;
-  return base.filter(e=>isConf(e) || isOngoing(e)).filter(e=>{
+  return base.filter(e=>isConf(e) || isOngoing(e) || e.svc).filter(e=>{
     const ph = calPh(e);
     if(c.f==='c' && ph!=='c') return false;
-    if(c.f==='o' && ph==='c') return false;
+    if(c.f==='o' && ph!=='o' && ph!=='h') return false;
+    if(c.f==='a' && ph!=='a') return false;
+    if(c.f==='b' && ph!=='b') return false;
     if(q && !(e.id+' '+e.company+' '+evName(e)+' '+e.client).toLowerCase().includes(q)) return false;
     return true;
   });
 }
-function calOnDay(list, iso){ return list.filter(e=>calIso(e)===iso).sort((a,b)=>'cho'.indexOf(calPh(a))-'cho'.indexOf(calPh(b)) || a.num-b.num); }
+function calOnDay(list, iso){ return list.filter(e=>calIso(e)===iso).sort((a,b)=>'chabo'.indexOf(calPh(a))-'chabo'.indexOf(calPh(b)) || a.num-b.num); }
 function renderCal(){
   const c = ST.cal, t = isoDay(now());
   if(c.y==null){ c.y = +t.slice(0,4); c.m = +t.slice(5,7)-1; }
@@ -1167,16 +1225,17 @@ function renderCal(){
     '<button class="btn ghost sm" onclick="calMove(1)" title="Next month">›</button>' +
     '<button class="btn ghost sm" onclick="calToday()">Today</button>' +
     seg([['month','Month'],['list','List']], c.view, 'calView') +
-    seg([['all','All'],['c','Confirmed'],['o','Ongoing']], c.f, 'calF') +
+    seg([['all','All'],['c','Confirmed'],['o','Ongoing'],['a','Artist'],['b','Hotel']], c.f, 'calF') +
     '<input id="cal_q" placeholder="Search event — company, ID, client…" value="'+esc(c.q)+'" oninput="ST.cal.q=this.value;renderCalBody()">' +
-    '<span class="cal-legend"><span><i class="cal-sw kc"></i>Confirmed</span><span><i class="cal-sw ko"></i>Ongoing enquiry</span><span><i class="cal-sw kh"></i>On hold</span></span>';
+    '<span class="cal-legend"><span><i class="cal-sw kc"></i>Confirmed</span><span><i class="cal-sw ko"></i>Ongoing enquiry</span><span><i class="cal-sw kh"></i>On hold</span><span><i class="cal-sw ka"></i>Artist</span><span><i class="cal-sw kb"></i>Hotel</span></span>';
   renderCalBody();
 }
 function renderCalBody(){
   const c = ST.cal, list = calEvents(), mk = c.y+'-'+String(c.m+1).padStart(2,'0');
   const inMonth = list.filter(e=>calIso(e).startsWith(mk)), noDate = list.filter(e=>!calIso(e));
   let h = '<div class="cal-sum"><div><b>'+inMonth.length+'</b>events this month</div><div><b>'+inMonth.filter(e=>calPh(e)==='c').length+'</b>confirmed</div>' +
-    '<div><b>'+inMonth.filter(e=>calPh(e)!=='c').length+'</b>ongoing enquiries</div></div>';
+    '<div><b>'+inMonth.filter(e=>['o','h'].includes(calPh(e))).length+'</b>ongoing enquiries</div>' +
+    '<div><b>'+inMonth.filter(e=>calPh(e)==='a').length+'</b>artist</div><div><b>'+inMonth.filter(e=>calPh(e)==='b').length+'</b>hotel booking</div></div>';
   if(noDate.length) h += '<div class="cal-nodate"><b>No event date ('+noDate.length+'):</b> '+noDate.map(calChip).join('')+'</div>';
   h += c.view==='list' ? calListHtml(inMonth) : calMonthHtml(list);
   $('#view').innerHTML = h;
@@ -1348,7 +1407,8 @@ function luEvChoices(){
   const evs = luEvents();
   return [{id:off.id, label:off.label}, {id:luLeave().id, label:luLeave().label}]
     .concat(evs.filter(isConf).map(e=>({id:e.id, label:luEvLabel(e)+' (Confirmed)'})))
-    .concat(evs.filter(isOngoing).map(e=>({id:e.id, label:luEvLabel(e)})));
+    .concat(evs.filter(isOngoing).map(e=>({id:e.id, label:luEvLabel(e)})))
+    .concat(evs.filter(e=>e.svc).map(e=>({id:e.id, label:luEvLabel(e)+(e.svc==='ART'?' (Artist)':' (Hotel)')})));
 }
 function luEvDatalist(){ return '<datalist id="lu_evlist">'+luEvChoices().map(c=>'<option value="'+esc(c.label)+'"></option>').join('')+'</datalist>'; }
 function luEvLabelFor(id, fallback){ const c = luEvChoices().find(x=>x.id===id); return c ? c.label : (fallback || id || ''); }
