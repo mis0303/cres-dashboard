@@ -255,6 +255,7 @@
   .cal-pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;background:#fff;border:1px solid var(--line);white-space:nowrap;display:inline-block}
   .cal-pill.kc{color:#1f7a4d;border-color:#9fd3b5} .cal-pill.ko{color:#1d5fa8;border-color:#b9d3ef} .cal-pill.kh{color:#6b7280;border-style:dashed}
   @media (max-width:800px){ .cal-day{min-height:64px;padding:3px} .cal-ev{font-size:0;height:8px;padding:0;margin-bottom:2px} .cal-legend{margin-left:0} #cal_q{min-width:0;flex:1} }
+  .pill.leave{background:#fff7e6;color:#8a5a00;border:1px solid #f1d9a6}
   /* Notification list */
   .nf-head{display:flex;align-items:center;gap:8px}
   #nf_list{max-height:60vh;overflow:auto;margin-top:6px}
@@ -858,6 +859,7 @@ async function myLuStatus(id, el){
 }
 function luEventCell(u){
   if(u.eventId==='OFF-EVENT') return '<span class="pill">'+esc(u.event||'Off-event work')+'</span>';
+  if(u.eventId==='ON-LEAVE') return '<span class="pill leave">'+esc(u.event||'On leave')+'</span>';
   return (ST.data.events||[]).some(e=>e.id===u.eventId)
     ? '<a href="javascript:void 0" class="evlink" onclick="eventModal(\''+u.eventId+'\')" title="Event details">'+esc(u.event||u.eventId)+'</a>'
     : esc(u.event||u.eventId);
@@ -1123,8 +1125,8 @@ function renderLive(){
       months.map(k=>o(k, monthLabel(k), f.lwhen)).join('') + o('all','All dates',f.lwhen) + '</select>' +
     '<select onchange="ST.f.lwho=this.value;renderLive()"><option value="">All employees</option>' +
       luPeople().map(p=>o(p.id, p.name, f.lwho)).join('') + '</select>' +
-    '<select onchange="ST.f.lev=this.value;renderLive()" style="max-width:300px"><option value="">All events</option>' + o(off.id, off.label, f.lev) +
-      Object.keys(evIds).filter(k=>k!==off.id).sort().reverse().map(k=>o(k, evIds[k], f.lev)).join('') + '</select>' +
+    '<select onchange="ST.f.lev=this.value;renderLive()" style="max-width:300px"><option value="">All events</option>' + o(off.id, off.label, f.lev) + o(luLeave().id, luLeave().label, f.lev) +
+      Object.keys(evIds).filter(k=>k!==off.id && k!==luLeave().id).sort().reverse().map(k=>o(k, evIds[k], f.lev)).join('') + '</select>' +
     '<select onchange="ST.f.lst=this.value;renderLive()"><option value="">All status</option>' + (ST.boot.updStatuses||[]).map(s=>o(s, s, f.lst)).join('') + '</select>' +
     '<input placeholder="Search…" value="'+esc(f.lq)+'" oninput="ST.f.lq=this.value;renderLiveTable()">' +
     '<span style="flex:1"></span><button class="btn ghost" onclick="snapOpen()" title="Whole day on one screen, with a Download image button">📷 Today snapshot</button>' +
@@ -1268,7 +1270,7 @@ function snapRender(){
       const g = by[id], items = g.items.slice().sort((a,b)=>luRank(a)-luRank(b) || (a.at||0)-(b.at||0));
       return '<div class="sn-card"><div class="sn-who">'+esc(g.name)+'<span>'+items.length+'</span></div>' +
         items.map(u=>'<div class="sn-it'+(u.status==='Done'?' done':'')+'"><span class="sn-ic" title="'+esc(u.status)+'">'+(SNAP_ICON[u.status]||'○')+'</span>' +
-          '<div><div class="sn-ev">'+esc(u.eventId==='OFF-EVENT' ? 'Off-event work' : (u.event||u.eventId))+'</div><div class="sn-tx">'+esc(u.text)+(u.carry?' <span class="sn-carry">↻ '+fmtShort(u.carry.fromMs)+(u.carry.dueMs?' → due '+fmtShort(u.carry.dueMs):'')+'</span>':'')+'</div></div></div>').join('') + '</div>';
+          '<div><div class="sn-ev">'+esc(u.eventId==='OFF-EVENT' ? 'Off-event work' : u.eventId==='ON-LEAVE' ? 'On leave' : (u.event||u.eventId))+'</div><div class="sn-tx">'+esc(u.text)+(u.carry?' <span class="sn-carry">↻ '+fmtShort(u.carry.fromMs)+(u.carry.dueMs?' → due '+fmtShort(u.carry.dueMs):'')+'</span>':'')+'</div></div></div>').join('') + '</div>';
     }).join('') + '</div>' : '<div class="empty">No live updates on this day.</div>');
   snapFit();
 }
@@ -1339,11 +1341,12 @@ function renderLiveTable(){
   });
   $('#view').innerHTML = h + '</tbody></table></div>';
 }
+function luLeave(){ return ST.boot.onLeave || {id:'ON-LEAVE', label:'On leave'}; }
 // Event box you can type in ("baj" → Bajaj). Choices = Off-event work + every event on the dashboard (Confirmed + Ongoing)
 function luEvChoices(){
   const off = ST.boot.offEvent || {id:'OFF-EVENT', label:'Off-event work'};
   const evs = luEvents();
-  return [{id:off.id, label:off.label}]
+  return [{id:off.id, label:off.label}, {id:luLeave().id, label:luLeave().label}]
     .concat(evs.filter(isConf).map(e=>({id:e.id, label:luEvLabel(e)+' (Confirmed)'})))
     .concat(evs.filter(isOngoing).map(e=>({id:e.id, label:luEvLabel(e)})));
 }
@@ -1416,6 +1419,7 @@ async function luSave(id){
     const typed = $('#lu_ev').value;
     const evId = typed === luEvLabelFor(u.eventId, u.event) ? u.eventId : luResolveEv(typed);
     const d = { date, eventId:evId, doer, text:$('#lu_text').value, status:$('#lu_st').value, tat:$('#lu_tat').value, tatUnit:$('#lu_unit').value };
+    if(d.eventId==='ON-LEAVE' && !d.text.trim()) d.text = 'On leave';
     if(!d.eventId) return toast('Choose an event from the list (or Off-event work)', 'err');
     if(!d.text.trim()) return toast('Write the particulars', 'err');
     if(!luTatOk(d.tat, d.tatUnit)) return toast(d.tatUnit==='Hours' ? 'TAT in hours must be more than 0' : 'TAT in days must be a whole number (0 = today)', 'err');
@@ -1427,6 +1431,7 @@ async function luSave(id){
     eventId: luResolveEv(l.querySelector('.l_ev').value), typed: l.querySelector('.l_ev').value.trim(),
     text: l.querySelector('.l_text').value, tat: l.querySelector('.l_tat').value,
     tatUnit: l.querySelector('.l_unit').value, status: l.querySelector('.l_st').value }));
+  lines.forEach(x=>{ if(x.eventId==='ON-LEAVE' && !x.text.trim()) x.text = 'On leave'; });   // particulars optional for On leave
   for(let i=0;i<lines.length;i++){
     const x = lines[i], n = 'Event '+(i+1)+': ';
     if(!x.eventId) return toast(n+(x.typed ? '"'+x.typed+'" is not in the list — pick one from the suggestions' : 'choose an event (or Off-event work)'), 'err');
