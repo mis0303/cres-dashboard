@@ -677,7 +677,8 @@ function renderDashBody(){
     '<table><thead><tr><th>Status</th><th>Event ID</th><th>Company</th><th>Event Name</th><th>Remark</th><th>Client</th><th>Event Date</th><th>Allocated to</th></tr></thead><tbody>' +
       conf.map(e=>'<tr class="click" onclick="eventModal(\''+e.id+'\')">' +
         '<td onclick="event.stopPropagation()"><select class="estat" onchange="donePick(this,\''+e.id+'\')"><option selected>Active</option><option>Event Done</option></select>' +
-          (e.dashConfirmed ? '<div class="small muted" title="Confirmed on the dashboard — Ashwini to set Event Confirmed = Yes in the enquiry form">Form update pending</div>'
+          (e.svc ? '<div class="small" style="color:'+STAGE_COLOR[e.svc]+';font-weight:600">'+esc(stageLabel(e.svc))+' only</div>' :
+           e.dashConfirmed ? '<div class="small muted" title="Confirmed on the dashboard — Ashwini to set Event Confirmed = Yes in the enquiry form">Form update pending</div>'
             : e.inO2D===false ? '<div class="small muted" title="Event Confirmed = Yes in the form — Order to Delivery FMS not created yet">O2D FMS pending</div>' : '') + '</td>' +
         '<td class="mono">'+e.id+'</td><td><b>'+esc(e.company)+'</b>'+
         '</td><td>'+evNameCell(e)+'</td><td class="rmk">'+remarkCell(e)+'</td><td>'+esc(e.client)+'</td><td>'+esc(e.eventDate||'—')+'</td><td>'+leadCell(e)+'</td></tr>').join('') +
@@ -693,7 +694,7 @@ function renderDashBody(){
 
   // Artist / Hotel Booking enquiries (service-only) — same box style, second row
   const svcPanel = (k, title, color) => {
-    const list = evs.filter(e=>e.svc===k).sort((a,b)=>(!!a.hold)-(!!b.hold) || b.num-a.num), n = now();
+    const list = evs.filter(e=>e.svc===k && !isConf(e)).sort((a,b)=>(!!a.hold)-(!!b.hold) || b.num-a.num), n = now();
     return { n: list.length, html: panel(title, stageLabel(k)+' FMS', color,
       '<table><thead><tr><th class="srn">Sr.</th><th>Status</th><th>Client</th><th>Company</th><th>Event Name</th><th>Remark</th><th>Event Date</th><th>Next step</th></tr></thead><tbody>' +
       (list.map((e,i)=>{
@@ -1007,7 +1008,8 @@ function confirmPick(evId){
   openModal('<h3>Mark enquiry as Confirmed</h3>' +
     '<div class="kv">'+kv('Enquiry', (e.company||'')+' ('+evId+')')+kv('Event name', evName(e))+kv('Client', e.client||'—')+kv('Event date', e.eventDate||'—')+'</div>' +
     '<label>Note for Ashwini (optional)</label><textarea id="m_note" placeholder="e.g. PO received on mail"></textarea>' +
-    '<div class="small" style="margin-top:6px">It moves to Confirmed Events on the Dashboard. Ashwini is notified to set <b>Event Confirmed = Yes</b> in the enquiry form, which creates it in Order to Delivery + Post Event. This cannot be changed back from the dashboard.</div>' +
+    (e.svc ? '<div class="small" style="margin-top:6px">It moves to Confirmed Events on the Dashboard (marked '+esc(stageLabel(e.svc))+' only). Ashwini is notified. Do <b>not</b> set Event Confirmed = Yes in the form for this enquiry — that would create it in Order to Delivery + Post Event.</div>' :
+    '<div class="small" style="margin-top:6px">It moves to Confirmed Events on the Dashboard. Ashwini is notified to set <b>Event Confirmed = Yes</b> in the enquiry form, which creates it in Order to Delivery + Post Event. This cannot be changed back from the dashboard.</div>') +
     '<div class="actions"><button class="btn ghost" onclick="closeModal()">Close</button><button class="btn" id="m_go" onclick="doConfirm(\''+evId+'\')">Mark Confirmed</button></div>');
   setTimeout(()=>{ const t = $('#m_note'); if(t) t.focus(); }, 50);
 }
@@ -1179,7 +1181,8 @@ function svcProgress(e){
 }
 function svcStatusSelect(e){
   const cur = e.hold ? 'On Hold' : 'Active';
-  return '<select class="estat'+(e.hold?' is-hold':'')+'" onchange="statusPick(this,\''+e.id+'\')">'+['Active','On Hold','Done','Cancelled','Lost'].map(o=>'<option '+(o===cur?'selected':'')+'>'+o+'</option>').join('')+'</select>';
+  const opts = ['Active'].concat(me().canConfirm ? ['Confirmed'] : [], ['On Hold','Done','Cancelled','Lost']);
+  return '<select class="estat'+(e.hold?' is-hold':'')+'" onchange="statusPick(this,\''+e.id+'\')">'+opts.map(o=>'<option '+(o===cur?'selected':'')+'>'+o+'</option>').join('')+'</select>';
 }
 function renderSvc(tab){
   const k = SVC_TAB[tab];
@@ -1215,7 +1218,7 @@ function SRC_LABEL(k){ return stageLabel(k); }
    Same events as the Dashboard (Confirmed + Ongoing). Nothing about FMS steps or doers is shown here. */
 ST.cal = ST.cal || { y:null, m:null, view:'month', f:'all', q:'' };
 const CAL_PH = { c:'Confirmed', o:'Ongoing enquiry', h:'On hold', a:'Artist enquiry', b:'Hotel booking' };
-function calPh(e){ return e.svc==='ART' ? 'a' : e.svc==='HTL' ? 'b' : isConf(e) ? 'c' : (e.hold ? 'h' : 'o'); }
+function calPh(e){ return isConf(e) ? 'c' : e.svc==='ART' ? 'a' : e.svc==='HTL' ? 'b' : (e.hold ? 'h' : 'o'); }
 function calIso(e){
   const m = String(e.eventDate||'').trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);      // DD/MM/YYYY
   if(!m) return '';
