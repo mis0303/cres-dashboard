@@ -691,13 +691,32 @@ function renderDashBody(){
         tags(e)+'<div class="mono">'+e.id+(e.lead?' · '+esc(e.lead):'')+'</div></td><td>'+evNameCell(e)+'</td><td class="rmk">'+remarkCell(e)+'</td><td>'+esc(e.eventDate||'—')+'</td></tr>').join('') +
       '</tbody></table>');
 
-  // Layout: Confirmed Events | Ongoing Enquiries. Mine: empty panels are hidden.
+  // Artist / Hotel Booking enquiries (service-only) — same box style, second row
+  const svcPanel = (k, title, color) => {
+    const list = evs.filter(e=>e.svc===k).sort((a,b)=>(!!a.hold)-(!!b.hold) || b.num-a.num), n = now();
+    return { n: list.length, html: panel(title, stageLabel(k)+' FMS', color,
+      '<table><thead><tr><th class="srn">Sr.</th><th>Status</th><th>Client</th><th>Company</th><th>Event Name</th><th>Remark</th><th>Event Date</th><th>Next step</th></tr></thead><tbody>' +
+      (list.map((e,i)=>{
+        const p = svcProgress(e);
+        const nx = p.next ? esc(p.next.name)+'<div class="small '+(p.next.planned && p.next.planned < n ? 'late' : 'muted')+'">'+
+          (p.next.planned ? (p.next.planned < n ? '+'+dur(n-p.next.planned)+' late' : 'by '+fmt(p.next.planned)) : '—')+' · '+p.done+'/'+p.total+'</div>' : '<span class="ok">All steps done</span>';
+        return '<tr class="click'+(e.hold?' hold':'')+'" onclick="eventModal(\''+e.id+'\')"><td class="srn">'+(i+1)+'</td>' +
+          '<td onclick="event.stopPropagation()">'+svcStatusSelect(e)+'</td><td>'+esc(e.client)+'</td>' +
+          '<td><b>'+esc(e.company)+'</b>'+tags(e)+'<div class="mono">'+e.id+'</div></td><td>'+evNameCell(e)+'</td>' +
+          '<td class="rmk">'+remarkCell(e)+'</td><td>'+esc(e.eventDate||'—')+'</td><td>'+nx+'</td></tr>';
+      }).join('') || '<tr><td colspan="8"><div class="empty">No '+(k==='ART'?'artist':'hotel booking')+' enquiries.</div></td></tr>') +
+      '</tbody></table>') };
+  };
+  const pa = svcPanel('ART', 'Artist Enquiries', '#6d28d9'), ph = svcPanel('HTL', 'Hotel Booking Enquiries', '#c2410c');
+
+  // Layout: row 1 = Confirmed Events | Ongoing Enquiries, row 2 = Artist | Hotel Booking. Mine: empty panels are hidden.
   const mine = scopeMine();
   const left  = (!mine || conf.length) ? p1 : '';
   const right = (!mine || ong.length) ? p2 : '';
   const top = [left, right].filter(Boolean);
-  $('#view').innerHTML =
-    (top.length ? '<div class="panels" style="--cols:1fr 1fr">' + top.map(x=>'<div class="col">'+x+'</div>').join('') + '</div>' : '');
+  const bottom = [(!mine || pa.n) ? pa.html : '', (!mine || ph.n) ? ph.html : ''].filter(Boolean);
+  const row = list => '<div class="panels" style="--cols:1fr 1fr;margin-bottom:12px">' + list.map(x=>'<div class="col">'+x+'</div>').join('') + '</div>';
+  $('#view').innerHTML = (top.length ? row(top) : '') + (bottom.length ? row(bottom) : '');
 }
 function panel(title, sub, color, body){
   return '<div class="panel"><h4 style="background:'+color+'">'+title+'<small>'+sub+'</small></h4><div class="scroll">'+body+'</div></div>';
