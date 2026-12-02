@@ -492,7 +492,7 @@ function renderInner(){
   $('#errors').innerHTML = (d.errors||[]).length
     ? '<div class="errors"><b>Source read error:</b> '+d.errors.map(esc).join(' · ')+'</div>' : '';
   // Your Tasks is the first tab (opens by default), then Dashboard
-  const tabs = [['fms','Your Tasks'],['dash','Dashboard'],['tracker','Event Tracker'],['cal','Event Calendar'],['art','Artist Enquiries'],['htl','Hotel Booking']];   // One-off Tasks tab removed for now
+  const tabs = [['fms','Your Tasks'],['dash','Dashboard'],['tracker','Event Tracker'],['cal','Event Calendar']];   // One-off Tasks tab removed for now
   if(me().isPC) tabs.splice(1, 0, ['follow','Follow-ups']);
   tabs.push(['live','Live Updates']);                 // after One-off Tasks — everyone can view
   if(!tabs.some(t=>t[0]===ST.tab)) ST.tab = tabs[0][0];
@@ -549,7 +549,7 @@ function clearDates(){ ST.dr.from=''; ST.dr.to=''; try{ localStorage.removeItem(
 function fmtIn(v){ const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3]+'/'+m[2]+'/'+m[1] : ''; }
 function renderDateBar(){
   const bar = $('#datebar');
-  const show = ['dash','tracker','art','htl'].includes(ST.tab) || (ST.tab==='fms' && ST.yt!=='lu');
+  const show = ['dash','tracker'].includes(ST.tab) || (ST.tab==='fms' && ST.yt!=='lu');
   bar.style.display = show ? 'flex' : 'none';
   if(!show) return;
   if(!$('#dr_from')){                 // built once, so the auto refresh never closes an open date picker
@@ -569,7 +569,7 @@ function renderDateBar(){
 
 function EVS(){ const b = dateEVS(); return scopeMine() ? b.filter(isMineEvent) : b; }
 // Event Tracker / FMS steps: people who don't see everything only get their own events
-function trackEVS(){ const b = dateEVS().filter(e=>!e.svc); return mineOnly() ? b.filter(isMineEvent) : b; }   // Artist / Hotel enquiries have their own tabs
+function trackEVS(){ const b = dateEVS(); return mineOnly() ? b.filter(isMineEvent) : b; }
 function setScope(s){ ST.scope = s; try{ localStorage.setItem('cresScope', s); }catch(e){} render(); }
 
 // "Your Tasks" admins — only these people see everyone's tasks and the employee dropdown.
@@ -751,7 +751,7 @@ function renderTracker(){
   const f = ST.f;
   $('#filters').innerHTML =
     '<select onchange="ST.f.phase=this.value;render()">' +
-      [['all','All events'],['Ongoing','Ongoing enquiries'],['Confirmed','Confirmed events']]
+      [['all','All events'],['Ongoing','Ongoing enquiries'],['Confirmed','Confirmed events'],['Artist','Artist enquiries'],['Hotel','Hotel booking enquiries']]
         .map(o=>'<option value="'+o[0]+'" '+(f.phase===o[0]?'selected':'')+'>'+o[1]+'</option>').join('') + '</select>' +
     '<input placeholder="Search company / event name / EVT…" value="'+esc(f.q)+'" oninput="ST.f.q=this.value;renderTrackerTable()">';
   renderTrackerTable();
@@ -761,10 +761,13 @@ function renderTrackerTable(){
   const evs = trackEVS().filter(e=>{
     if(f.phase==='Confirmed' && !isConf(e)) return false;
     if(f.phase==='Ongoing' && !isOngoing(e)) return false;
+    if(f.phase==='Artist' && e.svc!=='ART') return false;
+    if(f.phase==='Hotel' && e.svc!=='HTL') return false;
     if(q && !(e.company+' '+e.id+' '+e.client+' '+evName(e)).toLowerCase().includes(q)) return false;
     return true;
   });
-  const stages = ['L2O','O2D','PE'];
+  // Lead–Order / Order–Delivery / Post-Event, plus Artist / Hotel Booking columns only when a listed event has them
+  const stages = ALL_STAGE_KEYS.filter(k=>steps[k] && (['L2O','O2D','PE'].includes(k) ? !['Artist','Hotel'].includes(f.phase) : evs.some(e=>e.cells[k])));
   const want = f.cell || '';
   const cols = [];                                    // [stage, stepIndex] that remain visible
   stages.forEach(k=>steps[k].forEach((s,i)=>{
