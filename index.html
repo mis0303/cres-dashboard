@@ -1412,8 +1412,8 @@ function renderLiveTable(){
   let lastD = null, lastK = null;
   list.forEach(u=>{
     const d = dk(u), k = d+'|'+u.doer, newD = d!==lastD, newK = k!==lastK;
-    const st = ed
-      ? '<select class="st '+sCls(u.status)+'" onchange="luStatus(\''+u.id+'\',this)">'+(ST.boot.updStatuses||[]).map(s=>'<option '+(s===u.status?'selected':'')+'>'+s+'</option>').join('')+'</select>'
+    const st = (ed || u.doer===myId)
+      ? '<select class="st '+sCls(u.status)+'" onchange="'+(ed?'luStatus':'myLuStatus')+'(\''+u.id+'\',this)">'+(ST.boot.updStatuses||[]).map(s=>'<option '+(s===u.status?'selected':'')+'>'+s+'</option>').join('')+'</select>'
       : '<span class="pill '+sCls(u.status)+'">'+esc(u.status)+'</span>';
     h += '<tr class="'+(newD?'g-date ':'')+(newK?'g-doer ':'')+(u.status==='Done'?'lu-done':'')+'">';
     if(newD) h += '<td class="g-dt" rowspan="'+nDate[d]+'">'+fmtDay(u.vdate)+'</td>';
