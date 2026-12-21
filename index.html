@@ -1494,7 +1494,7 @@ function dmSendAsk(id){
   openModal('<h3>Send the dismantle email now?</h3><div class="small muted">'+esc(e?e.company:'')+' · '+id+' · Dismantle '+esc(dmFmt(D))+'</div>' +
     '<div class="dm-rcp" style="margin-top:10px"><b>To</b><div class="dm-pills">'+D.to.map(dmPill).join('')+'</div></div>' +
     '<div class="dm-rcp"><b>CC</b><div class="dm-pills">'+(D.cc.length?D.cc.map(dmPill).join(''):'—')+'</div></div>' +
-    (D.sent ? '<div class="dm-warn">This email was already sent once for this date.</div>' : '') +
+    (D.sent ? '<div class="dm-warn">The 11:00 AM reminder for this date has already gone out.</div>' : '') +
     '<div class="actions"><button class="btn ghost" onclick="calEvModal(\''+id+'\')">Cancel</button><button class="btn" id="dm_send" onclick="dmSend(\''+id+'\')">Send</button></div>');
 }
 async function dmSend(id){
