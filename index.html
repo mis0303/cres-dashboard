@@ -273,6 +273,32 @@
   .cal-ev.kb{background:#fdeee3;border-color:#f3c3a0;border-left-color:#c2410c;color:#7c2d12}
   .cal-li.ka{background:#f1ebfd;border-color:#cdb8f5;border-left-color:#6d28d9}
   .cal-li.kb{background:#fdeee3;border-color:#f3c3a0;border-left-color:#c2410c}
+  /* Dismantle (dark teal) */
+  .cal-sw.kd{background:#115e59;border:1px solid #0d4a46}
+  .cal-ev.kd{background:#115e59;border-color:#0d4a46;border-left-color:#0b3d3a;color:#fff;font-weight:600}
+  .cal-li.kd{background:#115e59;border-color:#0d4a46;border-left-color:#0b3d3a;color:#fff}
+  .cal-li.kd .muted,.cal-li.kd .mono{color:#cfe5e3}
+  .cal-pill.kd{color:#115e59;border-color:#115e59}
+  .dm-sec{margin-top:14px;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+  .dm-sec .hd{display:flex;align-items:center;gap:8px;background:#115e59;color:#fff;padding:7px 12px;font-weight:600;font-size:13px}
+  .dm-sec .bd{padding:10px 12px;font-size:13px}
+  .dm-tag{font-size:11px;font-weight:600;border-radius:3px;padding:1px 6px;background:#e5e7eb;color:#374151}
+  .dm-tag.cus{background:#fef3c7;color:#92400e} .dm-tag.ok{background:#d1fae5;color:#065f46}
+  .dm-rcp{display:grid;grid-template-columns:30px 1fr;gap:6px 8px;align-items:start;margin:4px 0}
+  .dm-rcp b{color:var(--muted);font-weight:600;font-size:12px;padding-top:3px}
+  .dm-pills{display:flex;gap:5px;flex-wrap:wrap}
+  .dm-pp{font-size:12px;background:#f3f4f6;border:1px solid #e5e7eb;border-radius:99px;padding:2px 9px;white-space:nowrap}
+  .dm-pp.ext{background:#eef2ff;border-color:#c7d2fe}
+  .dm-warn{background:#fef2f2;color:#991b1b;border:1px solid #fecaca;border-radius:4px;padding:6px 8px;font-size:12px;margin-top:6px}
+  .dm-pick{width:100%;border-collapse:collapse;font-size:13px}
+  .dm-pick th{font-size:11px;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px;border-bottom:1px solid var(--line);background:#fafafa;position:sticky;top:0}
+  .dm-pick td{padding:5px 6px;border-bottom:1px solid #f3f4f6}
+  .dm-pick td:nth-child(n+2),.dm-pick th:nth-child(n+2){text-align:center;width:52px}
+  .dm-scroll{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:4px;margin-top:10px}
+  .dm-row{border:1px solid var(--line);border-left:4px solid #115e59;border-radius:4px;padding:8px 10px;margin-top:8px;cursor:pointer}
+  .dm-row .w{color:#115e59;font-weight:700;font-size:13px}
+  .nf.dm{background:#115e59;color:#fff;border-color:#0d4a46} .nf.dm:hover{background:#0f5551}
+  .nf-sec.dm{color:#115e59}
   .cal-pill.ka{color:#6d28d9;border-color:#cdb8f5} .cal-pill.kb{color:#c2410c;border-color:#f3c3a0}
   /* Notification list */
   .nf-head{display:flex;align-items:center;gap:8px}
@@ -485,6 +511,7 @@ async function load(force, quiet){
   $('#sync').textContent = 'FMS synced ' + new Date(d.syncedAt).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'});
   if(!(quiet && !$('#modal').classList.contains('hidden'))) render();
   handleNotifs(d.notifs || []);
+  dmPopup();
 }
 async function hardRefresh(){
   const b = $('#refbtn'); b.disabled = true;
@@ -1323,7 +1350,7 @@ function renderCal(){
     seg([['month','Month'],['list','List']], c.view, 'calView') +
     seg([['all','All'],['c','Confirmed'],['o','Ongoing'],['a','Artist'],['b','Hotel']], c.f, 'calF') +
     '<input id="cal_q" placeholder="Search event — company, ID, client…" value="'+esc(c.q)+'" oninput="ST.cal.q=this.value;renderCalBody()">' +
-    '<span class="cal-legend"><span><i class="cal-sw kc"></i>Confirmed</span><span><i class="cal-sw ko"></i>Ongoing enquiry</span><span><i class="cal-sw kh"></i>On hold</span><span><i class="cal-sw ka"></i>Artist</span><span><i class="cal-sw kb"></i>Hotel</span></span>';
+    '<span class="cal-legend"><span><i class="cal-sw kc"></i>Confirmed</span><span><i class="cal-sw ko"></i>Ongoing enquiry</span><span><i class="cal-sw kh"></i>On hold</span><span><i class="cal-sw ka"></i>Artist</span><span><i class="cal-sw kb"></i>Hotel</span><span><i class="cal-sw kd"></i>🔧 Dismantle</span></span>';
   renderCalBody();
 }
 function renderCalBody(){
@@ -1336,6 +1363,15 @@ function renderCalBody(){
   h += c.view==='list' ? calListHtml(inMonth) : calMonthHtml(list);
   $('#view').innerHTML = h;
 }
+/* ---- Dismantle (Dismantle Date column in the Enquiry Capture sheet) ---- */
+function dmOf(id){ return (ST.data && ST.data.dismantle || {})[id] || null; }
+function dmFmt(D){ return D ? (D.time ? new Date(D.dm).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Asia/Kolkata'}).replace(/\b(am|pm)\b/,x=>x.toUpperCase()) : new Date(D.dm).toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata'})) : '—'; }
+function dmOnDay(list, iso){ return list.filter(e=>{ const D = dmOf(e.id); return D && isoDay(D.dm)===iso; }); }
+function dmChip(e){ return '<button class="cal-ev kd" onclick="calEvModal(\''+e.id+'\')" title="'+esc('Dismantle · '+e.company+' · '+dmFmt(dmOf(e.id)))+'">🔧 Dismantle · '+esc(e.company||e.id)+'</button>'; }
+function dmItem(e){
+  return '<div class="cal-li kd" onclick="calEvModal(\''+e.id+'\')"><span class="mono">'+e.id+'</span>' +
+    '<div><b>🔧 Dismantle · '+esc(e.company)+'</b>'+(evName(e)?' – '+esc(evName(e)):'')+'<div class="small muted">'+esc(dmFmt(dmOf(e.id)))+'</div></div><span></span></div>';
+}
 function calChip(e){ const ph = calPh(e); return '<button class="cal-ev k'+ph+'" onclick="calEvModal(\''+e.id+'\')" title="'+esc(e.company+(evName(e)?' – '+evName(e):'')+' ('+CAL_PH[ph]+')')+'">'+esc(e.company||e.id)+'</button>'; }
 function calMonthHtml(list){
   const c = ST.cal, today = isoDay(now());
@@ -1346,7 +1382,7 @@ function calMonthHtml(list){
     const d = new Date(Date.UTC(c.y,c.m,1-start+i)), iso = d.toISOString().slice(0,10), other = d.getUTCMonth()!==c.m;
     const evs = calOnDay(list, iso);
     h += '<div class="cal-day'+(other?' other':'')+(iso===today?' today':'')+'"><div class="cal-dn"><span>'+d.getUTCDate()+'</span>'+(evs.length>1?'<em>'+evs.length+'</em>':'')+'</div>' +
-      evs.slice(0,MAX).map(calChip).join('') +
+      dmOnDay(list, iso).map(dmChip).join('') + evs.slice(0,MAX).map(calChip).join('') +
       (evs.length>MAX?'<button class="cal-more" onclick="calDayModal(\''+iso+'\')">+ '+(evs.length-MAX)+' more</button>':'') + '</div>';
   }
   return h + '</div></div>';
@@ -1358,18 +1394,20 @@ function calItem(e){
     '<span class="cal-pill k'+ph+'">'+CAL_PH[ph]+'</span></div>';
 }
 function calListHtml(inMonth){
-  const dates = [...new Set(inMonth.map(calIso))].sort(), today = isoDay(now());
+  const mk = ST.cal.y+'-'+String(ST.cal.m+1).padStart(2,'0');
+  const dmDates = calEvents().filter(e=>dmOf(e.id)).map(e=>isoDay(dmOf(e.id).dm)).filter(d=>d.startsWith(mk));
+  const dates = [...new Set(inMonth.map(calIso).concat(dmDates))].sort(), today = isoDay(now());
   if(!dates.length) return '<div class="tablewrap"><div class="empty">No events this month.</div></div>';
   return '<div class="tablewrap">' + dates.map(iso=>{
     const d = new Date(iso+'T00:00:00Z');
     return '<div class="cal-lday"><div class="cal-ld'+(iso===today?' today':'')+'"><b>'+d.getUTCDate()+'</b><span>'+d.toLocaleDateString('en-GB',{weekday:'long',timeZone:'UTC'})+'</span></div>' +
-      '<div class="cal-litems">'+calOnDay(inMonth, iso).map(calItem).join('')+'</div></div>';
+      '<div class="cal-litems">'+dmOnDay(calEvents(), iso).map(dmItem).join('')+calOnDay(inMonth, iso).map(calItem).join('')+'</div></div>';
   }).join('') + '</div>';
 }
 function calFmt(iso){ return new Date(iso+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'}); }
 function calDayModal(iso){
-  const evs = calOnDay(calEvents(), iso);
-  openModal('<h3>'+calFmt(iso)+'</h3><div class="small muted" style="margin-bottom:10px">'+evs.length+' events</div>'+evs.map(calItem).join('') +
+  const evs = calOnDay(calEvents(), iso), dms = dmOnDay(calEvents(), iso);
+  openModal('<h3>'+calFmt(iso)+'</h3><div class="small muted" style="margin-bottom:10px">'+evs.length+' events</div>'+dms.map(dmItem).join('')+evs.map(calItem).join('') +
     '<div class="actions"><button class="btn ghost" onclick="closeModal()">Close</button></div>');
 }
 // Event details for the calendar — enquiry form details only, no FMS / doer information
@@ -1381,9 +1419,111 @@ function calEvModal(id){
     (e.hold ? kv('On Hold',[e.hold.at?fmtShort(e.hold.at):'', e.hold.byName, e.hold.note].filter(Boolean).join(' · ')) : '') +
     (e.form ? kv('Phone',F.phone)+kv('Email',F.email)+kv('Location',F.location)+kv('Event type',F.eventType)+kv('Service',F.service)+
               kv('Captured by',F.capturedBy)+kv('Enquiry date',F.enquiryDate)+kv('Remark',F.remark) : '') + '</div>';
+  const D = dmOf(id);
+  if(D) h = h.replace('<div class="kv">', '<div class="kv">'+kv('🔧 Dismantle', dmFmt(D)));
   if(e.form) h += '<b class="small">EVENT BRIEF</b><div class="brief">'+esc(F.brief||'—')+'</div>';
+  if(D) h += dmSection(e, D);
   h += '<div class="actions"><button class="btn ghost" onclick="closeModal()">Close</button></div>';
   openModal(h);
+}
+function dmPill(n){ return '<span class="dm-pp'+(/@/.test(n)?' ext':'')+'">'+esc(n)+'</span>'; }
+function dmMailDay(D){ return new Date(istDayStart(D.dm) - 86400000).toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata'}); }
+function dmSection(e, D){
+  const ed = me().canEditDm, upcoming = istDayStart(D.dm) >= istDayStart(now());
+  return '<div class="dm-sec"><div class="hd">✉ Dismantle email · '+dmMailDay(D)+', 11:00 AM<span style="flex:1"></span>' +
+    (D.sent ? '<span class="dm-tag ok">Sent</span> ' : '') + '<span class="dm-tag'+(D.custom?' cus':'')+'">'+(D.custom?'Custom':'Default')+'</span></div><div class="bd">' +
+    '<div class="dm-rcp"><b>To</b><div class="dm-pills">'+(D.to.length?D.to.map(dmPill).join(''):'<span class="muted">—</span>')+'</div></div>' +
+    '<div class="dm-rcp"><b>CC</b><div class="dm-pills">'+(D.cc.length?D.cc.map(dmPill).join(''):'<span class="muted">—</span>')+'</div></div>' +
+    (D.warn ? '<div class="dm-warn">'+esc(D.warn)+'</div>' : '') +
+    '<div class="small muted" style="margin-top:6px">'+(D.custom ? 'Changed by '+esc(D.byName||'—')+(D.at?' · '+fmt(D.at):'') : 'Default: Enquiry Captured by → To · Salauddin → CC')+'</div>' +
+    (ed ? '<div class="actions" style="margin-top:8px">' +
+      (D.custom ? '<button class="btn ghost sm" onclick="dmReset(\''+e.id+'\')">Reset to default</button>' : '') +
+      (upcoming ? '<button class="btn ghost sm" onclick="dmSendAsk(\''+e.id+'\')">'+(D.sent?'Send again':'Send now')+'</button>' : '') +
+      '<button class="btn sm" onclick="dmEdit(\''+e.id+'\')">Edit list</button></div>' : '') +
+    '</div></div>';
+}
+function dmEdit(id){
+  const D = dmOf(id); if(!D) return;
+  ST.dmDraft = { id, to:D.to.slice(), cc:D.cc.slice() };
+  dmDrawEditor();
+}
+function dmDrawEditor(){
+  const d = ST.dmDraft, e = ST.data.events.find(x=>x.id===d.id), D = dmOf(d.id);
+  const people = (ST.boot.people||[]).slice().sort((a,b)=>a.name.localeCompare(b.name));
+  const ext = [...new Set(d.to.concat(d.cc).filter(x=>/@/.test(x)))];
+  const row = (label, v) => '<tr><td>'+label+'</td>' +
+    '<td><input type="checkbox" '+(d.to.includes(v)?'checked':'')+' onchange="dmTog(\'to\',this.dataset.v,this.checked)" data-v="'+esc(v)+'"></td>' +
+    '<td><input type="checkbox" '+(d.cc.includes(v)?'checked':'')+' onchange="dmTog(\'cc\',this.dataset.v,this.checked)" data-v="'+esc(v)+'"></td></tr>';
+  openModal('<h3>Dismantle email list</h3><div class="small muted">'+esc(e?e.company:'')+(e&&evName(e)?' · '+esc(evName(e)):'')+' · '+d.id+' · Dismantle '+esc(dmFmt(D))+'</div>' +
+    '<div class="dm-scroll"><table class="dm-pick"><thead><tr><th>Person</th><th>To</th><th>CC</th></tr></thead><tbody>' +
+      people.map(p=>row(esc(p.name)+' <span class="small muted">'+esc(p.roleLabel||'')+'</span>', p.name)).join('') +
+      ext.map(m=>row('<span class="dm-pp ext">'+esc(m)+'</span>', m)).join('') +
+    '</tbody></table></div>' +
+    '<div style="display:flex;gap:6px;margin-top:10px"><input id="dm_x" style="flex:1;min-width:0" placeholder="Add an outside email, e.g. vendor@example.com">' +
+      '<button class="btn ghost sm" onclick="dmAddX(\'to\')">+ To</button><button class="btn ghost sm" onclick="dmAddX(\'cc\')">+ CC</button></div>' +
+    '<div class="small muted" style="margin-top:8px">Only this event changes. The dashboard popup still goes to everyone.</div>' +
+    '<div class="actions"><button class="btn ghost" onclick="calEvModal(\''+d.id+'\')">Cancel</button><button class="btn" id="dm_go" onclick="dmSave()">Save</button></div>');
+}
+function dmTog(f, v, on){
+  const d = ST.dmDraft, o = f==='to' ? 'cc' : 'to';
+  d[f] = d[f].filter(x=>x!==v); if(on){ d[f].push(v); d[o] = d[o].filter(x=>x!==v); }
+  dmDrawEditor();
+}
+function dmAddX(f){
+  const v = String($('#dm_x').value||'').trim().toLowerCase();
+  if(!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(v)){ toast('Enter a valid email address', 'err'); $('#dm_x').focus(); return; }
+  dmTog(f, v, true);
+}
+async function dmSave(){
+  const d = ST.dmDraft;
+  if(!d.to.length){ toast('Add at least one person in To', 'err'); return; }
+  $('#dm_go').disabled = true;
+  try{ await run('setDismantleList', AUTH(), d.id, d.to, d.cc); toast('Dismantle email list saved'); await load(); calEvModal(d.id); }
+  catch(e){ const b = $('#dm_go'); if(b) b.disabled = false; }
+}
+async function dmReset(id){
+  try{ await run('resetDismantleList', AUTH(), id); toast('Back to the default list'); await load(); calEvModal(id); }catch(e){}
+}
+function dmSendAsk(id){
+  const D = dmOf(id), e = ST.data.events.find(x=>x.id===id);
+  openModal('<h3>Send the dismantle email now?</h3><div class="small muted">'+esc(e?e.company:'')+' · '+id+' · Dismantle '+esc(dmFmt(D))+'</div>' +
+    '<div class="dm-rcp" style="margin-top:10px"><b>To</b><div class="dm-pills">'+D.to.map(dmPill).join('')+'</div></div>' +
+    '<div class="dm-rcp"><b>CC</b><div class="dm-pills">'+(D.cc.length?D.cc.map(dmPill).join(''):'—')+'</div></div>' +
+    (D.sent ? '<div class="dm-warn">This email was already sent once for this date.</div>' : '') +
+    '<div class="actions"><button class="btn ghost" onclick="calEvModal(\''+id+'\')">Cancel</button><button class="btn" id="dm_send" onclick="dmSend(\''+id+'\')">Send</button></div>');
+}
+async function dmSend(id){
+  $('#dm_send').disabled = true;
+  try{ const r = await run('sendDismantleNow', AUTH(), id); toast('Email sent to '+(r.to||[]).length+' (+'+(r.cc||[]).length+' CC)'); await load(); calEvModal(id); }
+  catch(e){ const b = $('#dm_send'); if(b) b.disabled = false; }
+}
+/* Popup + bell: from 11:00 IST the day before the dismantle until the dismantle day ends (everyone) */
+function dmAlerts(){
+  const n = now(), out = [];
+  (ST.data.events||[]).forEach(e=>{
+    const D = dmOf(e.id); if(!D) return;
+    const day = istDayStart(D.dm), from = day - 86400000 + 11*3600000, to = day + 86400000;
+    if(n >= from && n < to) out.push({ e, D, today: n >= day });
+  });
+  return out.sort((a,b)=>a.D.dm-b.D.dm);
+}
+function dmSeenKey(x){ return 'cresDm_'+x.e.id+'_'+x.D.dm; }
+function dmPopup(){
+  if(!ST.data || !$('#modal').classList.contains('hidden')) return;
+  let list = dmAlerts().filter(x=>!x.today);
+  try{ list = list.filter(x=>!localStorage.getItem(dmSeenKey(x))); }catch(e){}
+  if(!list.length) return;
+  ST.dmPopList = list;
+  openModal('<div style="display:flex;gap:10px;align-items:center"><span style="font-size:26px">🔧</span><h3 style="margin:0">Dismantle tomorrow</h3></div>' +
+    list.map(x=>'<div class="dm-row" onclick="dmPopDone();calEvModal(\''+x.e.id+'\')"><b>'+esc(x.e.company)+(evName(x.e)?' – '+esc(evName(x.e)):'')+'</b> <span class="mono">'+x.e.id+'</span>' +
+      '<div class="w">'+esc(dmFmt(x.D))+'</div><div class="small muted">Event date '+esc(x.e.eventDate||'—')+(x.D.capturedBy?' · Captured by '+esc(x.D.capturedBy):'')+'</div></div>').join('') +
+    '<div class="actions"><button class="btn" onclick="dmPopDone();closeModal()">Got it</button></div>');
+}
+function dmPopDone(){ (ST.dmPopList||[]).forEach(x=>{ try{ localStorage.setItem(dmSeenKey(x), '1'); }catch(e){} }); ST.dmPopList = []; }
+function dmBellHtml(){
+  const list = dmAlerts(); if(!list.length) return '';
+  return '<div class="nf-sec dm">Dismantle</div>' + list.map(x=>'<div class="nf dm" onclick="ST.notifOpen=false;calEvModal(\''+x.e.id+'\')"><div class="nf-msg">🔧 '+(x.today?'Today':'Tomorrow')+' · '+esc(x.e.company)+(evName(x.e)?' – '+esc(evName(x.e)):'')+'</div>' +
+    '<div class="nf-meta"><span>'+esc(dmFmt(x.D))+'</span><span>'+x.e.id+'</span></div></div>').join('');
 }
 function calMove(n){ const c = ST.cal; c.m += n; if(c.m<0){ c.m=11; c.y--; } if(c.m>11){ c.m=0; c.y++; } renderCal(); }
 function calToday(){ const t = isoDay(now()); ST.cal.y = +t.slice(0,4); ST.cal.m = +t.slice(5,7)-1; renderCal(); }
@@ -1618,7 +1758,7 @@ function closeModal(){ $('#modal').classList.add('hidden'); }
 /* ---------------- Notifications: red count on the bell + a list (no popups) ---------------- */
 function handleNotifs(list){
   ST.notifs = list || [];
-  const n = ST.notifs.filter(x=>!x.seen).length + (ST.data ? myDueItems().length : 0);
+  const n = ST.notifs.filter(x=>!x.seen).length + (ST.data ? myDueItems().length + dmAlerts().length : 0);
   $('#bellc').innerHTML = n ? '<span class="badge">'+(n>99?'99+':n)+'</span>' : '';
   if(ST.notifOpen) renderNotifList();
 }
@@ -1635,7 +1775,7 @@ function renderNotifList(){
   const el = $('#nf_list'); if(!el){ ST.notifOpen = false; return; }
   const list = ST.notifs || [], unseen = list.filter(x=>!x.seen).length;
   const b = $('#nf_all'); if(b) b.disabled = !unseen;
-  const due = ST.data ? dueNotifHtml() : '';
+  const due = ST.data ? dmBellHtml() + dueNotifHtml() : '';
   el.innerHTML = due + (due ? '<div class="nf-sec">Other notifications</div>' : '') + (!list.length ? '<div class="empty">No notifications yet.</div>' :
     '<div class="small muted" style="margin:6px 0">'+unseen+' new</div>') +
     list.map(x=>'<div class="nf'+(x.seen?'':' new')+'" onclick="openNotif(\''+esc(x.id)+'\')">' +
