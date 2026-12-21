@@ -193,6 +193,17 @@
   .grid thead tr:first-child th{background:#eceef1 !important;color:#111827 !important;border-bottom:1px solid var(--line)}
   .c{border-radius:3px;font-weight:500}
   .c.mk{background:#fff;color:#374151;border:1px dashed #6b7280}
+  /* Overdue / due today: Your Tasks rows blink (whole row), Event Tracker cells blink only a dot */
+  @keyframes rowOd{0%,100%{background:#fdf0f0}50%{background:#f6d2d2}}
+  @keyframes rowDt{0%,100%{background:#fdf7ea}50%{background:#fae6bb}}
+  @keyframes dotBlink{0%,100%{opacity:1}50%{opacity:0}}
+  tr.t-od td{animation:rowOd 1.8s ease-in-out infinite} tr.t-od td:first-child{box-shadow:inset 4px 0 0 #991b1b}
+  tr.t-dt td{animation:rowDt 2.4s ease-in-out infinite} tr.t-dt td:first-child{box-shadow:inset 4px 0 0 #b45309}
+  tr.t-grp td{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:6px 12px;background:#fafafa;color:var(--muted)}
+  tr.t-grp.od td{background:#fdf1f1;color:#7f1d1d} tr.t-grp.dt td{background:#fdf6e7;color:#78350f}
+  .tk{font-variant-numeric:tabular-nums}
+  .c .bdot{display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:4px;vertical-align:middle;animation:dotBlink 1s steps(2,start) infinite}
+  @media (prefers-reduced-motion: reduce){ tr.t-od td, tr.t-dt td, .c .bdot{animation:none} }
   .box h3{color:var(--ink)}
   .pop .box{border-top:3px solid var(--brand)}
   .toast{border-radius:4px}
@@ -413,6 +424,33 @@ function delayOf(planned, actual, cancelled){
   if(diff > 0) return {txt:'+'+dur(diff), cls:'late'};
   return actual ? {txt:'On time', cls:'ok'} : {txt:dur(diff)+' left', cls:'muted'};
 }
+// duration with seconds, for the live timers
+function durS(ms){
+  const t = Math.floor(Math.abs(ms)/1000), d = Math.floor(t/86400), h = Math.floor(t%86400/3600), m = Math.floor(t%3600/60), sec = t%60;
+  const p = n => String(n).padStart(2,'0');
+  return (d ? d+'d ' : '') + p(h)+'h '+p(m)+'m '+p(sec)+'s';
+}
+// overdue / due today / upcoming for a due time
+function dueKind(planned){
+  if(!planned) return '';
+  const n = now(); return planned < n ? 'od' : dayKey(planned)===dayKey(n) ? 'dt' : '';
+}
+// <span class="tk" data-due data-m> is updated every second by tickTimers() — text only, no redraw
+function tkSpan(planned, mode){ return '<span class="tk" data-due="'+planned+'" data-m="'+mode+'">'+tkText(planned, mode)+'</span>'; }
+function tkText(planned, mode){
+  const diff = now() - planned;
+  if(mode==='cell') return diff > 0 ? '+'+dur(diff) : dur(-diff)+' left';
+  return diff > 0 ? '+'+durS(diff)+(mode==='pms'?' late':'') : durS(-diff)+' left';
+}
+function tickTimers(){
+  let cross = false;
+  document.querySelectorAll('.tk[data-due]').forEach(el=>{
+    const due = +el.dataset.due, k = dueKind(due);
+    if(el.dataset.k == null) el.dataset.k = k; else if(el.dataset.k !== k) cross = true;
+    el.textContent = tkText(due, el.dataset.m);
+  });
+  if(cross && $('#modal').classList.contains('hidden')) render();    // a task just became late → move it to the right group
+}
 function sCls(s){ return 's-' + String(s||'').toLowerCase().replace(/\s+/g,''); }
 function isOpen(t){ return t.status!=='Done' && t.status!=='Cancelled'; }
 function isLate(t){ return isOpen(t) && t.planned && now() > t.planned; }
@@ -432,6 +470,7 @@ async function init(){
     await load();
     clearInterval(ST.pollT); ST.pollT = setInterval(()=>load(false, true), b.poll*1000);
     clearInterval(ST.tickT); ST.tickT = setInterval(()=>{ if($('#modal').classList.contains('hidden')) render(); }, 60000);
+    clearInterval(ST.secT); ST.secT = setInterval(tickTimers, 1000);
   }catch(e){
     const m = (e && e.message) || String(e);
     if(!/LOGIN_REQUIRED/.test(m)) $('#view').innerHTML = '<div class="empty">'+esc(m)+'</div>';
@@ -761,7 +800,7 @@ function cellHtml(x, stepName, stage, ev, i){
   if(state==='no')   return '<span class="c no" title="'+tip+'">No</span>';
   if(state==='pending'){
     const n = now(), cls = planned < n ? 'late' : dayKey(planned)===dayKey(n) ? 'due' : 'up';
-    return '<span class="c '+cls+'" title="'+tip+'">'+(cls==='late' ? '+'+dur(n-planned) : fmtShort(planned))+'</span>';
+    return '<span class="c '+cls+'" title="'+tip+'">'+(cls==='up' ? fmtShort(planned) : '<i class="bdot"></i>'+tkSpan(planned,'cell'))+'</span>';
   }
   return '';
 }
@@ -791,7 +830,13 @@ function renderTrackerTable(){
   stages.forEach(k=>steps[k].forEach((s,i)=>{
     if(!want || evs.some(e=>e.cells[k] && cellState(e.cells[k][i])===want)) cols.push([k,i]);
   }));
-  const rows = want ? evs.filter(e=>cols.some(([k,i])=>e.cells[k] && cellState(e.cells[k][i])===want)) : evs;
+  const rows0 = want ? evs.filter(e=>cols.some(([k,i])=>e.cells[k] && cellState(e.cells[k][i])===want)) : evs;
+  // events with a late step first (most late on top), then due today, then the usual order
+  const evDue = e => { let r = 2, t = Infinity;
+    cols.forEach(([k,i])=>{ const x = e.cells[k] && e.cells[k][i]; if(!x || x[0]!=='pending' || markFor(e.id,k,i)) return;
+      const s = cellState(x), rr = s==='late' ? 0 : s==='due' ? 1 : 2; if(rr < r || (rr===r && x[1] < t)){ r = rr; t = x[1]; } });
+    return [r, t]; };
+  const rows = rows0.map((e,o)=>({e, o, d:evDue(e)})).sort((a,b)=>a.d[0]-b.d[0] || (a.d[0]<2 ? a.d[1]-b.d[1] : 0) || a.o-b.o).map(x=>x.e);
   const chip = (st,label)=>'<span class="c '+(st||'all')+' chipf'+(want===st?' sel':'')+'" onclick="ST.f.cell=\''+st+'\';renderTrackerTable()">'+label+'</span>';
   let h = '<div class="legend">'+chip('','All')+chip('done','Done')+chip('late','+delay')+chip('due','due today')+chip('up','upcoming')+chip('no','No') +
     ' · click a colour to show only those steps · hover a cell for details · click an event for the full view</div>';
@@ -888,7 +933,7 @@ function renderMyLuTable(){
     if(f.yev && u.eventId!==f.yev) return false;
     if(q && !(u.event+' '+u.doerName+' '+u.text).toLowerCase().includes(q)) return false;
     return true;
-  }).sort((a,b)=>luRank(a)-luRank(b) || (b.date||0)-(a.date||0) || (b.at||0)-(a.at||0));
+  }).sort((a,b)=>luDueRank(a)-luDueRank(b) || (luDueRank(a)<2 ? luPlanned(a)-luPlanned(b) : 0) || luRank(a)-luRank(b) || (b.date||0)-(a.date||0) || (b.at||0)-(a.at||0));
   let h = '<div class="small" style="margin-bottom:6px">Change the status here when you start or finish — it updates the <b>Live Updates</b> screen for everyone. Done tasks stay here (grey) for 7 days.</div>' +
     '<div class="tablewrap"><table class="lu"><thead><tr><th class="srn">Sr.</th><th>Date</th><th>Event</th><th>Doer</th><th>Particulars</th><th>Status</th></tr></thead><tbody>';
   if(!list.length) h += '<tr><td colspan="6"><div class="empty">No live update tasks.</div></td></tr>';
@@ -897,8 +942,10 @@ function renderMyLuTable(){
     const st = can
       ? '<select class="st '+sCls(u.status)+'" onchange="myLuStatus(\''+u.id+'\',this)">'+(ST.boot.updStatuses||[]).map(s=>'<option '+(s===u.status?'selected':'')+'>'+s+'</option>').join('')+'</select>'
       : '<span class="pill '+sCls(u.status)+'">'+esc(u.status)+'</span>';
-    h += '<tr class="'+(u.status==='Done'?'lu-done':'')+'"><td class="srn">'+(i+1)+'</td><td class="small" style="white-space:nowrap">'+fmtDay(u.date)+'</td>' +
-      '<td>'+luEventCell(u)+'</td><td><b>'+esc(u.doerName)+'</b></td><td class="lu-text">'+esc(u.text)+'</td><td>'+st+'</td></tr>';
+    const dk = luDueKind(u), pl = dk ? luPlanned(u) : null;
+    h += '<tr class="'+(u.status==='Done'?'lu-done':'')+(dk?' t-'+dk:'')+'"><td class="srn">'+(i+1)+'</td><td class="small" style="white-space:nowrap">'+fmtDay(u.date)+'</td>' +
+      '<td>'+luEventCell(u)+'</td><td><b>'+esc(u.doerName)+'</b></td><td class="lu-text">'+esc(u.text)+'</td><td>'+st +
+      (dk ? '<div class="small '+(dk==='od'?'late':'')+'" style="margin-top:3px;white-space:nowrap;'+(dk==='dt'?'color:#92400e;font-weight:600':'')+'">'+tkSpan(pl,'pms')+'</div>' : '')+'</td></tr>';
   });
   $('#view').innerHTML = h + '</tbody></table></div>';
 }
@@ -951,10 +998,11 @@ function renderFmsList(){
   if(!list.length){ $('#view').innerHTML = '<div class="tablewrap"><div class="empty">'+(q?'No tasks match "'+esc(f.ytq)+'".':'No pending tasks.')+'</div></div>'; return; }
   $('#view').innerHTML = '<div class="small" style="margin-bottom:6px">Mark a task <b>Done</b> / <b>Yes</b> / <b>No</b> here — Ashwini gets notified and updates the FMS. The dashboard never writes to the FMS.</div>' +
     '<div class="tablewrap"><table><thead><tr><th>Event</th><th>Stage</th><th>Step</th><th>Doer</th><th>Planned</th><th>Delay</th><th>Action</th></tr></thead><tbody>' +
-    list.map(p=>{ const d = delayOf(p.planned);
-      return '<tr class="click" onclick="eventModal(\''+p.ev.id+'\')"><td><b>'+esc(p.ev.company)+'</b>'+evNameLine(p.ev)+'<div class="mono">'+p.ev.id+'</div></td>' +
+    list.map((p,j)=>{ const d = delayOf(p.planned), k = dueKind(p.planned), pk = j ? dueKind(list[j-1].planned) : null;
+      const grp = (j===0 || k!==pk) ? '<tr class="t-grp '+k+'"><td colspan="7">'+(k==='od'?'Overdue':k==='dt'?'Due today':'Upcoming')+'</td></tr>' : '';
+      return grp + '<tr class="click'+(k?' t-'+k:'')+'" onclick="eventModal(\''+p.ev.id+'\')"><td><b>'+esc(p.ev.company)+'</b>'+evNameLine(p.ev)+'<div class="mono">'+p.ev.id+'</div></td>' +
         '<td><span class="pill" style="color:'+STAGE_COLOR[p.stage]+'">'+esc(stageLabel(p.stage))+'</span></td><td>'+esc(p.step)+'</td>' +
-        '<td>'+esc(p.doer||'—')+'</td><td class="small">'+fmt(p.planned)+'</td><td class="'+d.cls+'">'+d.txt+'</td>' +
+        '<td>'+esc(p.doer||'—')+'</td><td class="small">'+fmt(p.planned)+'</td><td class="'+d.cls+'" style="white-space:nowrap;'+(k==='dt'?'color:#92400e;font-weight:600':'')+'">'+(p.planned ? tkSpan(p.planned,'fms') : d.txt)+'</td>' +
         '<td onclick="event.stopPropagation()" style="white-space:nowrap">'+stepActions(p)+'</td></tr>'; }).join('') +
     '</tbody></table></div>';
 }
@@ -1166,6 +1214,12 @@ function carryLabel(u){
   return '<span class="carry" title="Carried forward from '+fmtShort(c.fromMs)+' until it is Done or its due date">↻ from '+fmtShort(c.fromMs)+(c.dueMs ? ' · due '+fmtShort(c.dueMs) : '')+'</span>';
 }
 // Row order on Live Updates + PMS Tasks: In Progress → Pending → On Hold → Done (latest date first inside each)
+// PMS task due state: only open (Pending / In Progress) tasks with a TAT
+function luDueKind(u){
+  if(u.status!=='Pending' && u.status!=='In Progress') return '';
+  return dueKind(luPlanned(u));
+}
+function luDueRank(u){ const k = luDueKind(u); return k==='od' ? 0 : k==='dt' ? 1 : 2; }
 function luRank(u){ const r = {'In Progress':0, 'Pending':1, 'On Hold':2, 'Done':3}[u.status]; return r==null ? 2 : r; }
 function renderLive(){
   const f = ST.f, all = ST.data.updates || [], ed = me().canEditUpdates;
