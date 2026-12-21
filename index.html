@@ -660,9 +660,12 @@ function setScope(s){ ST.scope = s; try{ localStorage.setItem('cresScope', s); }
 var TASK_ADMINS = ['salauddin','pratik','jigar','kunal','ashwini'];
 function isTaskAdmin(){ return TASK_ADMINS.indexOf(nameN(me().name)) >= 0; }
 // Every pending FMS step across all events, with no role filtering (used by Your Tasks + its cards)
+// On Hold (set on the Dashboard) → hidden everywhere except the Dashboard; back to Active → shows again
+function isHeldId(id){ const e = (ST.data.events||[]).find(x=>x.id===id); return !!(e && e.hold); }
 function allPendingSteps(noDate){
   const out = [];
   (noDate ? ST.data.events : dateEVS()).forEach(ev=>{          // noDate = Follow-ups: date filter not applied
+    if(ev.hold) return;
     ALL_STAGE_KEYS.forEach(k=>{
       const cells = ev.cells[k]; if(!cells || !ST.data.steps[k]) return;
       cells.forEach((x,i)=>{
@@ -843,6 +846,7 @@ function renderTracker(){
 function renderTrackerTable(){
   const f = ST.f, q = f.q.trim().toLowerCase(), steps = ST.data.steps;
   const evs = trackEVS().filter(e=>{
+    if(e.hold) return false;                       // On Hold → not in the tracker
     if(f.phase==='Confirmed' && !isConf(e)) return false;
     if(f.phase==='Ongoing' && !isOngoing(e)) return false;
     if(f.phase==='Artist' && e.svc!=='ART') return false;
@@ -939,7 +943,7 @@ function renderFms(){
 // Done rows stay (grey) for 7 days on this page — the sheet keeps them for ever.
 function myLuList(){
   const id = me().id, all = me().canEditUpdates && !mineOnly(), cut = now() - 7*86400000;
-  return (ST.data.updates||[]).filter(u=>(all || u.doer===id) && (u.status!=='Done' || (u.doneAt||u.updAt||0) >= cut));
+  return (ST.data.updates||[]).filter(u=>(all || u.doer===id) && (u.status!=='Done' || (u.doneAt||u.updAt||0) >= cut) && !isHeldId(u.eventId));
 }
 function renderMyLu(){
   const f = ST.f, all = me().canEditUpdates && !mineOnly(), base = myLuList(), myId = me().id;
@@ -1244,6 +1248,7 @@ function carryLabel(u){
 // PMS task due state: only open (Pending / In Progress) tasks with a TAT
 function luDueKind(u){
   if(u.status!=='Pending' && u.status!=='In Progress') return '';
+  if(isHeldId(u.eventId)) return '';
   return dueKind(luPlanned(u));
 }
 function luDueRank(u){ const k = luDueKind(u); return k==='od' ? 0 : k==='dt' ? 1 : 2; }
@@ -1327,7 +1332,7 @@ function calIso(e){
 function calEvents(){
   const c = ST.cal, q = c.q.trim().toLowerCase();
   const base = scopeMine() ? ST.data.events.filter(isMineEvent) : ST.data.events;
-  return base.filter(e=>isConf(e) || isOngoing(e) || e.svc).filter(e=>{
+  return base.filter(e=>!e.hold && (isConf(e) || isOngoing(e) || e.svc)).filter(e=>{
     const ph = calPh(e);
     if(c.f==='c' && ph!=='c') return false;
     if(c.f==='o' && ph!=='o' && ph!=='h') return false;
@@ -1350,7 +1355,7 @@ function renderCal(){
     seg([['month','Month'],['list','List']], c.view, 'calView') +
     seg([['all','All'],['c','Confirmed'],['o','Ongoing'],['a','Artist'],['b','Hotel']], c.f, 'calF') +
     '<input id="cal_q" placeholder="Search event — company, ID, client…" value="'+esc(c.q)+'" oninput="ST.cal.q=this.value;renderCalBody()">' +
-    '<span class="cal-legend"><span><i class="cal-sw kc"></i>Confirmed</span><span><i class="cal-sw ko"></i>Ongoing enquiry</span><span><i class="cal-sw kh"></i>On hold</span><span><i class="cal-sw ka"></i>Artist</span><span><i class="cal-sw kb"></i>Hotel</span><span><i class="cal-sw kd"></i>🔧 Dismantle</span></span>';
+    '<span class="cal-legend"><span><i class="cal-sw kc"></i>Confirmed</span><span><i class="cal-sw ko"></i>Ongoing enquiry</span><span><i class="cal-sw ka"></i>Artist</span><span><i class="cal-sw kb"></i>Hotel</span><span><i class="cal-sw kd"></i>🔧 Dismantle</span></span>';
   renderCalBody();
 }
 function renderCalBody(){
@@ -1501,7 +1506,7 @@ async function dmSend(id){
 function dmAlerts(){
   const n = now(), out = [];
   (ST.data.events||[]).forEach(e=>{
-    const D = dmOf(e.id); if(!D) return;
+    const D = dmOf(e.id); if(!D || e.hold) return;
     const day = istDayStart(D.dm), from = day - 86400000 + 11*3600000, to = day + 86400000;
     if(n >= from && n < to) out.push({ e, D, today: n >= day });
   });
@@ -1798,7 +1803,7 @@ function dueItems(){
   });
   (ST.data.updates||[]).forEach(u=>{
     if(u.status!=='Pending' && u.status!=='In Progress') return;
-    if(u.eventId===(ST.boot.onLeave||{}).id) return;
+    if(u.eventId===(ST.boot.onLeave||{}).id || isHeldId(u.eventId)) return;
     const pl = luPlanned(u); if(!pl) return;
     put({ key:'L|'+u.id, doerName:u.doerName, mine: u.doer===me().id, evId:u.eventId,
           ev:(u.event && u.event.indexOf(u.eventId)<0 && /^EVT-/i.test(u.eventId) ? u.eventId+' · '+u.event : (u.event||u.eventId)), task:u.text, src:'Live Update' }, pl);
